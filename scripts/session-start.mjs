@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+
+import { readdir, readFile, access } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { homedir } from "node:os";
+
+async function main() {
+  const raw = process.env.MEW_WIKI_PATH;
+  if (!raw) return;
+
+  const wikiPath = raw.startsWith("~") ? join(homedir(), raw.slice(1)) : resolve(raw);
+
+  try {
+    await access(wikiPath);
+  } catch {
+    return;
+  }
+
+  try {
+    const wikiDir = join(wikiPath, "wiki");
+    const rawDir = join(wikiPath, "raw");
+    const absorbLog = join(wikiPath, "_state", "absorb-log.json");
+
+    // Count .md files in wiki/
+    let pageCount = 0;
+    try {
+      const wikiFiles = await readdir(wikiDir, { recursive: true });
+      pageCount = wikiFiles.filter((f) => f.endsWith(".md")).length;
+    } catch {
+      // wiki dir may not exist
+    }
+
+    // Count absorbed entries from _state/absorb-log.json
+    let absorbedCount = 0;
+    try {
+      const logContent = await readFile(absorbLog, "utf-8");
+      const logData = JSON.parse(logContent);
+      if (Array.isArray(logData)) {
+        absorbedCount = logData.length;
+      } else if (logData && typeof logData === "object") {
+        absorbedCount = Object.keys(logData).length;
+      }
+    } catch {
+      // absorb log may not exist
+    }
+
+    // Count files in raw/
+    let rawCount = 0;
+    try {
+      const rawFiles = await readdir(rawDir, { recursive: true });
+      rawCount = rawFiles.filter((f) => !f.startsWith(".")).length;
+    } catch {
+      // raw dir may not exist
+    }
+
+    const unprocessed = rawCount - absorbedCount;
+
+    // Build a short display path
+    const displayPath = wikiPath.startsWith(homedir())
+      ? "~" + wikiPath.slice(homedir().length)
+      : wikiPath;
+
+    const summary = `[Mew] ${displayPath} | ${pageCount} pages | ${unprocessed} unprocessed | /mew:status for details`;
+
+    const output = {
+      hookSpecificOutput: {
+        hookEventName: "SessionStart",
+        additionalContext: summary,
+      },
+    };
+
+    process.stdout.write(JSON.stringify(output));
+  } catch {
+    // Fail silently
+  }
+}
+
+main();
