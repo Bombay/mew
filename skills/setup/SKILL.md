@@ -117,6 +117,27 @@ MEW_WIKI_PATH가 이미 설정되어 있습니다: {기존값}
 
 **중요**: settings.json의 기존 내용을 보존해야 한다. `env` 키가 없으면 추가하고, 있으면 `MEW_WIKI_PATH`만 추가/수정한다.
 
+#### (c) ~/.claude/settings.json에 additionalDirectories 추가
+
+위키가 다른 프로젝트에서도 접근 가능하려면 `permissions.additionalDirectories`에 위키 경로를 등록해야 한다.
+
+1. (b)에서 읽은 settings.json에 `permissions` 객체 확인
+2. `permissions.additionalDirectories` 배열에 `{대상경로}` 추가 (중복 방지)
+3. 저장
+
+```json
+{
+  "env": {
+    "MEW_WIKI_PATH": "{대상경로}"
+  },
+  "permissions": {
+    "additionalDirectories": ["{대상경로}"]
+  }
+}
+```
+
+이렇게 하면 어떤 프로젝트에서든 `--add-dir` 플래그 없이 위키 파일을 읽고 쓸 수 있다.
+
 ### 1-6. 완료 메시지
 
 ```
