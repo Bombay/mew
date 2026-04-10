@@ -1,0 +1,305 @@
+---
+name: mew:absorb
+description: 미처리 원본을 위키에 흡수. "흡수", "absorb", "위키 업데이트" 시 사용.
+allowed-tools: Write Read Edit Glob Grep
+---
+
+# Absorb — 원본을 위키에 흡수
+
+raw/의 미처리 원본을 읽고, **의미를 통합**하여 wiki/ 페이지에 반영한다.
+
+> 핵심 원칙: **사실을 나열하지 마라. 의미를 통합하라.**
+> 하나의 원본은 보통 10~15개의 위키 페이지에 영향을 준다. (Karpathy)
+
+상세 가이드(페이지 타입별 구조, 크로스레퍼런스 규칙, 품질 체크리스트)는 `${CLAUDE_PLUGIN_ROOT}/skills/absorb/absorb-guide.md`를 참조한다. **반드시 읽고 나서 작업을 시작할 것.**
+
+---
+
+## 사전 준비
+
+위키 경로를 확인한다:
+
+```bash
+echo $MEW_WIKI_PATH
+```
+
+이 경로가 비어 있거나 설정되지 않았으면 사용자에게 `/mew:setup`을 먼저 실행하라고 안내하고 중단한다.
+
+이후 모든 경로는 `$MEW_WIKI_PATH` 기준이다 (이하 `WIKI`로 약칭).
+
+---
+
+## 1단계: 미처리 원본 식별
+
+### 1-1. absorb-log 로드
+
+Read 도구로 `WIKI/_state/absorb-log.json`을 읽는다.
+
+파일 형식:
+```json
+{
+  "absorbed": {
+    "raw/meeting-0409/meeting-0409.md": {
+      "hash": "sha256:abc123...",
+      "absorbedAt": "2026-04-10T14:30:00+09:00",
+      "pagesAffected": ["wiki/projects/payment-api.md", "wiki/people/kim.md"]
+    }
+  }
+}
+```
+
+파일이 비어있거나 `{"absorbed": {}}`이면 모든 원본이 미처리다.
+
+### 1-2. raw/ 전체 파일 목록 수집
+
+Glob 도구로 `WIKI/raw/` 하위의 모든 파일을 재귀 탐색한다:
+
+```
+패턴: raw/**/*
+```
+
+디렉토리는 제외하고 파일만 수집한다.
+
+### 1-3. 미처리 목록 산출
+
+아래 조건 중 하나라도 해당하면 **미처리**:
+- absorb-log에 해당 경로가 없음
+- absorb-log에 있지만, 파일 내용이 변경됨 (내용을 읽어서 이전 hash와 비교)
+
+**미처리 파일이 0개이면** 사용자에게 "흡수할 새 원본이 없습니다."라고 알리고 종료한다.
+
+미처리 목록을 사용자에게 보여준다:
+```
+미처리 원본 {N}개 발견:
+  - raw/slack-thread-0408.md
+  - raw/meeting-0409/meeting-0409.md
+  - raw/meeting-0409/whiteboard.png
+
+흡수를 시작합니다.
+```
+
+---
+
+## 2단계: 원본 읽기 — 의미를 파악하라
+
+각 미처리 원본에 대해:
+
+### 텍스트 파일 (.md, .txt, .json, .csv 등)
+Read 도구로 전체 내용을 읽는다.
+
+### 이미지 파일 (.png, .jpg, .jpeg, .gif, .webp, .svg)
+Read 도구로 이미지를 보고, 내용을 묘사한다. 화이트보드 사진이면 다이어그램/텍스트를 해석한다.
+
+### PDF 파일 (.pdf)
+Read 도구의 pages 파라미터로 내용을 읽는다. 큰 PDF는 분할해서 읽는다.
+
+### 읽은 뒤 반드시 자문할 것:
+
+> **"이게 무슨 의미인가?"**
+> "여기에 어떤 사실이 있는가?"가 아니다.
+
+- 이 원본이 기존 지식에 어떤 **맥락**을 추가하는가?
+- 기존에 알려진 것을 **어떻게 변화**시키는가?
+- 누가, 무엇이 **영향**을 받는가?
+- 새로운 **관계**가 드러나는가?
+- 어떤 **결정**이 내려졌거나, 어떤 **방향**이 바뀌었는가?
+
+---
+
+## 3단계: 기존 위키 파악
+
+### 3-1. index.md 읽기
+
+Read 도구로 `WIKI/index.md`를 읽어 현재 존재하는 모든 페이지 목록을 파악한다.
+
+### 3-2. 관련 페이지 탐색
+
+원본에서 파악한 의미를 바탕으로, **영향 받을 기존 페이지**를 모두 찾는다:
+
+1. index.md에서 관련될 수 있는 페이지를 식별
+2. Grep 도구로 wiki/ 내에서 관련 키워드(인명, 프로젝트명, 개념 등) 검색
+3. 관련 페이지를 Read 도구로 읽어 현재 내용 파악
+
+**중요**: 하나의 원본이 1~2개 페이지만 영향을 준다고 생각하면 **다시 생각하라**. 회의록 하나에도 인물, 프로젝트, 결정, 프로세스 등 여러 엔티티가 언급된다. 모두 찾아라.
+
+---
+
+## 4단계: 위키 페이지 생성/수정
+
+### 기존 페이지 수정
+
+관련 기존 페이지에 새 정보를 **통합**한다:
+
+- Edit 도구로 기존 내용에 자연스럽게 녹여 넣는다
+- 단순 append가 아니다. 기존 맥락과 **합성**하라
+- `updated` 날짜를 현재 시각으로 변경
+- `sources` 배열에 이번 원본 경로 추가 (중복 없이)
+
+### 새 페이지 생성
+
+기존 페이지로 커버할 수 없는 **진짜 새로운 엔티티/개념**이 있을 때만 생성한다.
+
+- 적절한 wiki/ 하위 경로에 Write 도구로 생성
+- 디렉토리는 내용에서 자연스럽게 도출 (예: `wiki/people/`, `wiki/projects/`, `wiki/decisions/`)
+- 디렉토리가 없으면 자동 생성된다
+
+### 모든 페이지의 필수 frontmatter
+
+```yaml
+---
+title: 페이지 제목
+type: person | project | process | decision | concept | era
+created: 2026-04-10T14:30:00+09:00
+updated: 2026-04-10T14:30:00+09:00
+owner: (해당 팀, 없으면 생략)
+sources:
+  - raw/원본파일.md
+tags: [태그1, 태그2]
+summary: 한 줄 요약. 반드시 한 문장.
+---
+```
+
+### 페이지 본문 작성 규칙
+
+- **absorb-guide.md**의 페이지 타입별 구조를 따른다
+- 사실 나열이 아닌 **의미 중심 서술**
+- 가능한 한 **왜**를 설명한다
+- 불확실한 정보는 `(미확인)` 또는 `(추정)`으로 표시
+
+---
+
+## 5단계: 크로스레퍼런스 연결
+
+**모든 페이지는 최소 2개의 다른 페이지와 링크되어야 한다.**
+
+### 링크 규칙
+
+- 본문에서 다른 페이지에 해당하는 엔티티를 언급할 때 **반드시** 마크다운 링크:
+  ```markdown
+  [김철수](../people/kim-cheolsu.md)가 [결제 API 프로젝트](../projects/payment-api.md)의 리드로 선정되었다.
+  ```
+- 상대 경로 사용 (wiki/ 내부 기준)
+- 페이지 하단에 `## 관련 페이지` 섹션으로 주요 연결을 명시할 수도 있다
+
+### 새로 생성한 페이지 → 기존 페이지에도 역링크
+
+새 페이지를 만들었으면, 관련 기존 페이지에서도 새 페이지로 링크를 추가한다. **양방향 연결**이 원칙이다.
+
+---
+
+## 6단계: 상태 파일 업데이트
+
+모든 페이지 작업이 끝난 뒤, 아래 상태 파일을 **반드시** 업데이트한다.
+
+### 6-1. index.md
+
+Read 도구로 현재 `WIKI/index.md`를 읽고, 변경된 내용을 반영한다.
+
+형식 — 타입별로 그룹핑, 페이지당 한 줄:
+```markdown
+# Index
+
+## People
+- [김철수](wiki/people/kim-cheolsu.md) — 백엔드 테크리드
+
+## Projects
+- [결제 API](wiki/projects/payment-api.md) — PG사 연동 결제 시스템
+
+## Decisions
+- [PG사 선정](wiki/decisions/pg-vendor-selection.md) — 2026-04 토스페이먼츠 선정
+```
+
+- 새 페이지는 해당 타입 그룹에 추가
+- 기존 페이지의 요약이 바뀌었으면 업데이트
+- 타입 그룹이 없으면 새로 만든다
+
+### 6-2. log.md
+
+Read 도구로 현재 `WIKI/log.md`를 읽고, **맨 위(헤더 바로 아래)**에 새 엔트리를 추가한다:
+
+```markdown
+## 2026-04-10T14:30:00+09:00 — absorb
+
+- **원본**: raw/meeting-0409/meeting-0409.md, raw/meeting-0409/whiteboard.png
+- **생성**: wiki/decisions/pg-vendor-selection.md
+- **수정**: wiki/projects/payment-api.md, wiki/people/kim-cheolsu.md, wiki/people/park-jisu.md
+- **요약**: 4/9 회의에서 PG사를 토스페이먼츠로 최종 선정. 김철수가 결제 API 프로젝트 리드로 확정됨.
+```
+
+### 6-3. _state/backlinks.json
+
+Read 도구로 현재 `WIKI/_state/backlinks.json`을 읽고, 이번에 추가/변경된 링크를 반영한다.
+
+형식:
+```json
+{
+  "wiki/people/kim-cheolsu.md": [
+    "wiki/projects/payment-api.md",
+    "wiki/decisions/pg-vendor-selection.md"
+  ],
+  "wiki/projects/payment-api.md": [
+    "wiki/people/kim-cheolsu.md",
+    "wiki/decisions/pg-vendor-selection.md"
+  ]
+}
+```
+
+키: 링크 **대상** 페이지, 값: 해당 페이지를 **참조하는** 페이지 목록. 중복 없이 유지.
+
+### 6-4. _state/absorb-log.json
+
+이번에 처리한 원본을 기록한다:
+
+```json
+{
+  "absorbed": {
+    "raw/meeting-0409/meeting-0409.md": {
+      "hash": "sha256:{내용해시}",
+      "absorbedAt": "2026-04-10T14:30:00+09:00",
+      "pagesAffected": [
+        "wiki/projects/payment-api.md",
+        "wiki/people/kim-cheolsu.md",
+        "wiki/decisions/pg-vendor-selection.md"
+      ]
+    }
+  }
+}
+```
+
+**hash 계산**: 텍스트 파일은 내용 전체의 길이 + 첫 100자 + 마지막 100자를 조합한 간이 해시를 사용한다. 형식: `content-hash:{길이}:{첫100자MD5유사}`. 정밀한 SHA256은 불필요하다 — 내용 변경 감지가 목적이므로 내용 길이와 앞뒤 샘플링으로 충분하다.
+
+---
+
+## 7단계: 결과 보고
+
+사용자에게 아래 형식으로 보고한다:
+
+```
+흡수 완료!
+
+원본 {N}개 처리:
+  - raw/meeting-0409/meeting-0409.md
+  - raw/meeting-0409/whiteboard.png
+
+생성된 페이지 ({M}개):
+  - wiki/decisions/pg-vendor-selection.md — PG사 선정 결정
+
+수정된 페이지 ({K}개):
+  - wiki/projects/payment-api.md — PG사 확정 반영
+  - wiki/people/kim-cheolsu.md — 프로젝트 리드 역할 추가
+  - wiki/people/park-jisu.md — 회의 참석 기록
+
+총 영향 페이지: {M+K}개
+```
+
+---
+
+## 주의사항
+
+- **요약하지 마라, 통합하라.** 원본의 사실을 그대로 옮기는 것은 복사다. 기존 맥락과 합성하여 의미를 만들어라.
+- **한 원본 → 다수 페이지.** 회의록 하나가 1개 페이지만 영향을 준다면 다시 봐라. 인물, 프로젝트, 결정, 프로세스 모두 별개 엔티티다.
+- **크로스레퍼런스는 필수.** 링크 없는 페이지는 고아다. 반드시 양방향 연결하라.
+- **디렉토리는 자연 발생.** 미리 구조를 정하지 마라. 콘텐츠가 디렉토리를 만든다.
+- **frontmatter 빠뜨리면 안 된다.** 모든 wiki/ 페이지는 반드시 완전한 frontmatter를 가져야 한다.
+- **위키의 CLAUDE.md 확인.** `WIKI/CLAUDE.md`에 커스텀 규칙(언어, 추가 타입, 톤 등)이 있으면 반드시 따른다.
+- **상태 파일 4개 전부 업데이트.** index.md, log.md, backlinks.json, absorb-log.json 중 하나라도 빠뜨리면 안 된다.
