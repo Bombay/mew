@@ -1,0 +1,9 @@
+{
+  "name": "mew",
+  "version": "0.1.0",
+  "description": "AI-Native Knowledge Wiki — 작은 지식 조각이 쌓여 거대한 산호초가 된다",
+  "author": "siam",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json"
+}

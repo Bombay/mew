@@ -1,0 +1,14 @@
+{
+  "name": "mew-wiki",
+  "version": "0.1.0",
+  "description": "AI-Native Knowledge Wiki plugin for Claude Code",
+  "author": "siam",
+  "license": "MIT",
+  "files": [
+    ".claude-plugin/",
+    "skills/",
+    "hooks/",
+    "scripts/",
+    "templates/"
+  ]
+}
