@@ -48,7 +48,7 @@ Glob 도구로 `{WIKI}/wiki/` 하위의 모든 `.md` 파일을 재귀 탐색한�
 ### 1-3. 상태 파일 읽기
 
 Read 도구로 아래 파일을 읽는다:
-- `{WIKI}/_state/backlinks.json`
+- `{WIKI}/_state/graph.json`
 - `{WIKI}/index.md`
 
 ---
@@ -94,14 +94,14 @@ frontmatter의 `updated` 타임스탬프를 확인한다.
 어떤 페이지에서도 참조되지 않는 페이지를 찾는다.
 
 **방법:**
-1. `{WIKI}/_state/backlinks.json`을 읽는다
-2. backlinks.json에서 **값(참조하는 페이지 목록)**이 비어 있거나, 키 자체가 없는 페이지를 찾는다
+1. `{WIKI}/_state/graph.json`을 읽는다
+2. graph.json의 edges에서 `t`(타겟) 필드에 한 번도 등장하지 않고, `s`(소스) 필드로만 존재하거나 아예 등장하지 않는 페이지를 찾는다
 3. 추가로 모든 페이지의 본문에서 마크다운 링크(`[텍스트](경로)`)를 파싱하여 실제 참조 관계를 교차 검증한다
 4. `index.md`는 고아 검사에서 제외한다
 
 **고아 판정:**
-- backlinks.json에 키가 없거나 참조 페이지 목록이 빈 배열인 페이지
-- 단, 다른 페이지 본문에서 링크로 참조하고 있으면 고아가 아니다 (backlinks.json이 오래된 경우)
+- graph.json의 edges에서 `t` 필드에 한 번도 등장하지 않는 페이지
+- 단, 다른 페이지 본문에서 링크로 참조하고 있으면 고아가 아니다 (graph.json이 오래된 경우)
 
 ---
 
@@ -183,7 +183,7 @@ Stale (N건)
 - **데이터 갭**: 새 wiki/ 페이지 생성을 제안하고, 사용자 동의 시 Write 도구로 생성
 
 **수정 후 반드시 상태 파일을 갱신한다:**
-- `{WIKI}/_state/backlinks.json` — 링크 변경 시
+- `{WIKI}/_state/graph.json` — 관계 변경 시
 - `{WIKI}/index.md` — 페이지 생성/삭제 시
 - `{WIKI}/log.md` — 모든 변경 사항 기록
 

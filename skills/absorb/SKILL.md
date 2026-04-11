@@ -120,6 +120,15 @@ Read 도구의 pages 파라미터로 내용을 읽는다. 큰 PDF는 분할해�
 - 새로운 **관계**가 드러나는가?
 - 어떤 **결정**이 내려졌거나, 어떤 **방향**이 바뀌었는가?
 
+### 관계 추출
+
+원본을 읽은 뒤, 아래 질문으로 관계를 식별한다:
+- 이 원본에 등장하는 엔티티(사람, 팀, 서비스, 프로젝트)는?
+- 엔티티 간 관계는? (9가지 관계 타입 참조)
+- 기존 위키 페이지와 어떤 새로운 관계가 형성되는가?
+
+추출한 관계는 7단계에서 graph.json에 기록한다.
+
 ---
 
 ## 3단계: 기존 위키 파악
@@ -281,25 +290,45 @@ Read 도구로 현재 `WIKI/log.md`를 읽고, **맨 위(헤더 바로 아래)**
 - **요약**: 4/9 회의에서 PG사를 토스페이먼츠로 최종 선정. 김철수가 결제 API 프로젝트 리드로 확정됨.
 ```
 
-### 7-3. _state/backlinks.json
+### 7-3. _state/graph.json (온톨로지)
 
-Read 도구로 현재 `WIKI/_state/backlinks.json`을 읽고, 이번에 추가/변경된 링크를 반영한다.
+Read 도구로 현재 `WIKI/_state/graph.json`을 읽고, 이번 흡수에서 발견한 관계를 추가/갱신한다.
+
+graph.json은 위키의 **온톨로지** — 정보 간 관계의 지도다. AI가 세션 시작 시 이 파일을 읽으면 위키 전체의 맥락을 즉시 파악할 수 있다.
 
 형식:
 ```json
 {
-  "wiki/people/kim-cheolsu.md": [
-    "wiki/projects/payment-api.md",
-    "wiki/decisions/pg-vendor-selection.md"
-  ],
-  "wiki/projects/payment-api.md": [
-    "wiki/people/kim-cheolsu.md",
-    "wiki/decisions/pg-vendor-selection.md"
+  "edges": [
+    {"s": "people/alice", "t": "org/team-structure", "r": "belongs_to"},
+    {"s": "people/alice", "t": "projects/grpc-migration", "r": "leads"},
+    {"s": "projects/grpc-migration", "t": "services/payment-api", "r": "affects"}
   ]
 }
 ```
 
-키: 링크 **대상** 페이지, 값: 해당 페이지를 **참조하는** 페이지 목록. 중복 없이 유지.
+- `s`: 소스 페이지 (wiki/ 경로, wiki/ 접두사 제외)
+- `t`: 타겟 페이지
+- `r`: 관계 타입
+
+#### 관계 타입 (9종)
+
+| 타입 | 의미 | 예시 |
+|------|------|------|
+| `belongs_to` | 소속 | Alice → team-alpha |
+| `leads` | 리더/오너 | Alice → grpc-migration |
+| `affects` | 영향 | grpc-migration → payment-api |
+| `depends_on` | 선행 의존 | rate-limiting → redis-setup |
+| `originated_from` | 기원 | rate-limiting → security-audit |
+| `implements` | 구현 | payment-service → grpc-migration |
+| `supersedes` | 대체 | new-auth → legacy-oauth |
+| `blocks` | 차단 | infra-freeze → grpc-migration |
+| `related_to` | 일반 연관 | (기본값, 다른 타입에 맞지 않을 때) |
+
+#### 갱신 규칙
+- 새 관계 발견 시 edges에 추가 (중복 방지: 동일 s+t+r이 있으면 추가하지 않음)
+- 페이지가 삭제/이동되면 해당 엣지 제거
+- 역방향 조회: "이 페이지를 가리키는 관계"는 t 필드로 필터링하면 됨 (별도 backlinks 불필요)
 
 ### 7-4. _state/absorb-log.json
 
@@ -357,4 +386,4 @@ Read 도구로 현재 `WIKI/_state/backlinks.json`을 읽고, 이번에 추가/�
 - **디렉토리는 자연 발생.** 미리 구조를 정하지 마라. 콘텐츠가 디렉토리를 만든다.
 - **frontmatter 빠뜨리면 안 된다.** 모든 wiki/ 페이지는 반드시 완전한 frontmatter를 가져야 한다.
 - **위키의 CLAUDE.md 확인.** `WIKI/CLAUDE.md`에 커스텀 규칙(언어, 추가 타입, 톤 등)이 있으면 반드시 따른다.
-- **상태 파일 4개 전부 업데이트.** index.md, log.md, backlinks.json, absorb-log.json 중 하나라도 빠뜨리면 안 된다.
+- **상태 파일 4개 전부 업데이트.** index.md, log.md, graph.json, absorb-log.json 중 하나라도 빠뜨리면 안 된다.

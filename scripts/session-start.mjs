@@ -20,6 +20,7 @@ async function main() {
     const wikiDir = join(wikiPath, "wiki");
     const rawDir = join(wikiPath, "raw");
     const absorbLog = join(wikiPath, "_state", "absorb-log.json");
+    const graphFile = join(wikiPath, "_state", "graph.json");
 
     // Count .md files in wiki/
     let pageCount = 0;
@@ -53,6 +54,18 @@ async function main() {
       // raw dir may not exist
     }
 
+    // Count relations from _state/graph.json
+    let relationCount = 0;
+    try {
+      const graphContent = await readFile(graphFile, "utf-8");
+      const graphData = JSON.parse(graphContent);
+      if (graphData && Array.isArray(graphData.edges)) {
+        relationCount = graphData.edges.length;
+      }
+    } catch {
+      // graph.json may not exist
+    }
+
     const unprocessed = rawCount - absorbedCount;
 
     // Build a short display path
@@ -60,7 +73,7 @@ async function main() {
       ? "~" + wikiPath.slice(homedir().length)
       : wikiPath;
 
-    const summary = `[Mew] ${displayPath} | ${pageCount} pages | ${unprocessed} unprocessed | /mew:status for details`;
+    const summary = `[Mew] ${displayPath} | ${pageCount} pages | ${unprocessed} unprocessed | ${relationCount} relations`;
 
     const output = {
       hookSpecificOutput: {
