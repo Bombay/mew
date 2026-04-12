@@ -1,7 +1,7 @@
 ---
 name: mew:status
 description: 위키 통계. "위키 상태", "status" 시 사용.
-allowed-tools: Read Glob Bash(wc *) Bash(find *) Bash(git *)
+allowed-tools: Read Glob Bash(wc *) Bash(find *) Bash(git *) Bash(awk *)
 ---
 
 # Status — 위키 상태 확인
@@ -47,24 +47,42 @@ find {WIKI}/wiki -name "*.md" -type f | wc -l
 
 ### 1-2. 타입별 분포
 
-wiki/ 내 모든 `.md` 파일의 frontmatter에서 `type` 필드를 파싱한다.
-
-Glob 도구로 `{WIKI}/wiki/**/*.md` 패턴의 파일 목록을 가져온 뒤, 각 파일의 frontmatter를 Read 도구로 읽어 `type` 값을 추출한다.
-
-**페이지 수가 많을 경우** (20개 이상): 전체를 하나씩 읽는 대신 아래 명령으로 일괄 추출한다:
+frontmatter의 `type` 필드를 **frontmatter 펜스 내에서만** 파싱한다. 일반 본문에 나타나는 `type:` 문자열을 잘못 매칭하지 않도록 `---` 펜스를 인식해야 한다.
 
 ```bash
-find {WIKI}/wiki -name "*.md" -type f -exec grep -m1 '^type:' {} \; | sort | uniq -c | sort -rn
+find {WIKI}/wiki -name "*.md" -type f -exec awk '
+  /^---$/ { f++; next }
+  f==1 && /^type:[[:space:]]*/ { sub(/^type:[[:space:]]*/,""); gsub(/[[:space:]]+$/,""); print; exit }
+' {} \; | sort | uniq -c | sort -rn
 ```
 
 타입별로 카운트를 집계한다 (예: person 5, project 3, decision 2, ...).
 
-### 1-3. 총 원본(raw) 수
+### 1-2a. 타입/디렉토리 일치 검사 (품질 신호)
 
-`raw/` 디렉토리 내 모든 파일 수를 센다 (디렉토리 제외):
+`wiki/` 하위 디렉토리명과 frontmatter `type` 값이 일치하지 않는 페이지를 찾는다. 이는 흡수 단계의 실수를 드러내는 신호다.
 
 ```bash
-find {WIKI}/raw -type f | wc -l
+for f in $(find {WIKI}/wiki -name "*.md" -type f); do
+  dir_name=$(basename $(dirname "$f"))
+  page_type=$(awk '/^---$/ { f++; next } f==1 && /^type:[[:space:]]*/ { sub(/^type:[[:space:]]*/,""); gsub(/[[:space:]]+$/,""); print; exit }' "$f")
+  # Allow: wiki 루트(단일) + 복수형 디렉토리(services → service 타입 허용)
+  dir_singular="${dir_name%s}"
+  if [ -n "$page_type" ] && [ "$page_type" != "$dir_name" ] && [ "$page_type" != "$dir_singular" ]; then
+    echo "$f: type=$page_type, dir=$dir_name"
+  fi
+done
+```
+
+- 일치하지 않는 페이지 수만 카운트 (디테일은 lint에서 처리)
+- 0건이면 보고 생략, 1건 이상이면 경고 섹션에 표시
+
+### 1-3. 총 원본(raw) 수
+
+`raw/` 디렉토리 내 **점 파일 제외** 한 실제 소스 파일 수를 센다. `.gitkeep` 같은 자리표시 파일은 원본이 아니다.
+
+```bash
+find {WIKI}/raw -type f ! -name ".*" | wc -l
 ```
 
 ### 1-4. 미처리 원본 수
@@ -75,37 +93,54 @@ Read 도구로 `{WIKI}/_state/absorb-log.json`을 읽어 `absorbed` 객체의 �
 
 absorb-log.json이 없거나 비어 있으면 모든 원본이 미처리다.
 
-### 1-5. 마지막 흡수 시각
+### 1-5. 총 관계(edge) 수
+
+Read 도구로 `{WIKI}/_state/graph.json`을 읽어 `edges` 배열 길이를 확인한다.
+
+관계 타입별 분포도 함께 집계한다 (`r` 필드 기준):
+
+```
+edges 배열을 순회하며 타입별 카운트
+```
+
+graph.json이 없거나 edges가 비어 있으면 `0개` 로 표시한다.
+
+### 1-6. 마지막 흡수 시각
 
 absorb-log.json에서 모든 `absorbedAt` 값 중 **가장 최근** 시각을 찾는다.
 
 absorb-log.json이 없거나 비어 있으면 `(아직 없음)`으로 표시한다.
 
-### 1-6. 마지막 동기화 시각
+### 1-7. 마지막 동기화 시각
 
-Git 로그에서 가장 최근 커밋 시각을 가져온다:
+Git 로그에서 가장 최근 커밋 시각과 상대 시간을 함께 가져온다:
 
 ```bash
-git -C {WIKI} log -1 --format="%ci" 2>/dev/null
+git -C {WIKI} log -1 --format="%ci (%cr)" 2>/dev/null
 ```
 
 원격 저장소가 있으면 마지막 push 시각도 확인한다:
 
 ```bash
-git -C {WIKI} log origin/main -1 --format="%ci" 2>/dev/null
+git -C {WIKI} log origin/main -1 --format="%ci (%cr)" 2>/dev/null
 ```
 
 Git 저장소가 아니거나 커밋이 없으면 `(아직 없음)`으로 표시한다.
 
-### 1-7. 최근 변경 페이지 5개
+### 1-8. 최근 변경 페이지 5개
 
-Git 로그에서 wiki/ 하위 파일 중 최근 변경된 5개를 가져온다:
+Git 로그에서 wiki/ 하위 파일 중 최근 변경된 파일을 가져오되, **현재 워크트리에 실제로 존재하는 파일만** 포함한다. `--all` 을 사용하지 않고 `HEAD` 기반으로 스캔한다.
 
 ```bash
-git -C {WIKI} log --all --pretty=format: --name-only --diff-filter=ACMR -- wiki/ | grep -v '^$' | head -20
+git -C {WIKI} log HEAD --pretty=format: --name-only -- wiki/ 2>/dev/null \
+  | awk 'NF && !seen[$0]++' \
+  | while read f; do
+      [ -f "{WIKI}/$f" ] && echo "$f"
+    done \
+  | head -5
 ```
 
-중복을 제거하고 상위 5개만 취한다. 각 파일에 대해 마지막 커밋 메시지를 가져온다:
+각 파일에 대해 마지막 커밋 메시지를 가져온다:
 
 ```bash
 git -C {WIKI} log -1 --format="%s" -- {파일경로}
@@ -124,12 +159,19 @@ git -C {WIKI} log -1 --format="%s" -- {파일경로}
 │ 총 페이지 수          │ {N}개            │
 │ 총 원본(raw) 수       │ {M}개            │
 │ 미처리 원본           │ {K}개            │
+│ 총 관계 수            │ {E}개            │
 ├─────────────────────────────────────────┤
 │ 타입별 분포                              │
 │   person              │ {n1}개           │
 │   project             │ {n2}개           │
 │   decision            │ {n3}개           │
 │   concept             │ {n4}개           │
+│   ...                 │ ...              │
+├─────────────────────────────────────────┤
+│ 관계 타입 분포                           │
+│   leads               │ {r1}개           │
+│   affects             │ {r2}개           │
+│   depends_on          │ {r3}개           │
 │   ...                 │ ...              │
 ├─────────────────────────────────────────┤
 │ 마지막 흡수           │ {시각}           │
@@ -145,12 +187,23 @@ git -C {WIKI} log -1 --format="%s" -- {파일경로}
 └─────────────────────────────────────────┘
 ```
 
+### 품질 경고 (선택적)
+
+`타입/디렉토리 일치 검사`(1-2a) 결과 1건 이상 불일치가 있으면 아래 섹션을 표 뒤에 추가한다:
+
+```
+⚠ 품질 경고
+  {X}개 페이지의 type이 디렉토리명과 일치하지 않음
+  → /mew:lint 로 상세 확인 및 수정
+```
+
 ### 출력 규칙
 
 - 미처리 원본이 0이면 `0개 (모두 처리됨)` 으로 표시
 - 미처리 원본이 1개 이상이면 `{K}개 ← /mew:absorb 로 처리 가능` 으로 안내
 - 타입별 분포에서 0개인 타입은 표시하지 않는다
-- 시각은 상대 시간도 함께 표시한다 (예: `2026-04-10 14:30 (2시간 전)`)
+- 관계 타입 분포도 0개인 타입은 생략
+- 시각은 `1-7`에서 얻은 `%ci (%cr)` 포맷을 그대로 사용 (예: `2026-04-10 14:30:00 +0900 (2 hours ago)`)
 - 원격 저장소가 없으면 `마지막 동기화(원격)` 행을 생략한다
 - 최근 변경 페이지가 5개 미만이면 있는 만큼만 표시한다
 - Git 저장소가 아닌 경우 동기화/변경 관련 항목은 `(Git 미설정)` 으로 표시한다

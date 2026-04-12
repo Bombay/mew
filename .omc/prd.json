@@ -1,0 +1,208 @@
+{
+  "title": "Mew Plugin Production Readiness",
+  "description": "Test and improve Mew plugin until production-ready for internal marketplace deployment",
+  "workDir": "/Users/siam/workspace/mew",
+  "testWiki": "~/mew/test-wiki",
+  "stories": [
+    {
+      "id": "US-001",
+      "title": "Round 4 결과 검증 — 관계 품질",
+      "priority": 1,
+      "passes": true,
+      "acceptanceCriteria": [
+        "graph.json edges >= 80",
+        "blocks 관계 >= 3개 추출 (적절한 블로킹 관계)",
+        "originated_from 관계 >= 5개 추출 (인과 관계)",
+        "모든 edge의 source/target이 실제 wiki 파일을 참조"
+      ],
+      "evidence": "Round 4 complete: 94 edges, blocks=5, originated_from=13. 예시: grpc-migration→bob (protobuf 대기), rate-limiting←security-audit (보안감사 기원)."
+    },
+    {
+      "id": "US-002",
+      "title": "증분 Absorb — 기존 위키에 새 원본 추가",
+      "priority": 2,
+      "passes": false,
+      "acceptanceCriteria": [
+        "새 원본 3개를 raw/에 추가",
+        "absorb 실행 후 기존 47 페이지 보존됨",
+        "기존 94 edges 중 중복되지 않은 새 edges 추가됨",
+        "absorb-log.json에 새 원본 3개만 추가 (기존 27개 중복 방지)",
+        "관련 기존 페이지가 새 정보로 갱신됨 (updated 타임스탬프 변경)",
+        "index.md와 log.md 정상 갱신"
+      ]
+    },
+    {
+      "id": "US-003",
+      "title": "Setup 스킬 E2E 테스트 — 개인 create 시나리오",
+      "priority": 2,
+      "passes": false,
+      "acceptanceCriteria": [
+        "/mew:setup 실행 시 대화형 프롬프트 정상 작동",
+        "개인 create 선택 후 템플릿 복사 정확",
+        "{{WIKI_NAME}} 플레이스홀더 교체됨",
+        "git init + 초기 커밋 생성",
+        "~/.claude/CLAUDE.md에 @import 추가됨",
+        "~/.claude/settings.json에 MEW_WIKI_PATH 환경변수 추가됨",
+        "~/.claude/settings.json에 additionalDirectories 추가됨"
+      ]
+    },
+    {
+      "id": "US-004",
+      "title": "Setup 스킬 E2E 테스트 — 팀 join 시나리오",
+      "priority": 2,
+      "passes": false,
+      "acceptanceCriteria": [
+        "/mew:setup join 선택 시 Git URL 프롬프트 나타남",
+        "git clone 실행 및 구조 검증",
+        "기존 위키 구조 (CLAUDE.md, index.md, _state/, raw/, wiki/) 확인",
+        "환경변수 및 additionalDirectories 등록"
+      ]
+    },
+    {
+      "id": "US-005",
+      "title": "SessionStart 훅 실동작 검증",
+      "priority": 2,
+      "passes": false,
+      "acceptanceCriteria": [
+        "scripts/session-start.mjs 수동 실행 시 정상 출력",
+        "MEW_WIKI_PATH 설정되지 않으면 조용히 exit 0",
+        "위키 경로 존재 시 additionalContext 출력 (500자 이내)",
+        "출력에 페이지 수, 미처리 수, 관계 수 포함"
+      ]
+    },
+    {
+      "id": "US-006",
+      "title": "validate-page.mjs 훅 실동작 검증",
+      "priority": 3,
+      "passes": false,
+      "acceptanceCriteria": [
+        "wiki/ 외부 파일 Write 시 조용히 통과",
+        "wiki/ 내부 파일 Write 시 frontmatter 검증",
+        "필수 필드 누락 시 경고 메시지 출력",
+        "모든 필드 존재 시 조용히 통과"
+      ]
+    },
+    {
+      "id": "US-007",
+      "title": "크로스 프로젝트 시나리오 — 코드 레포에서 위키 참조",
+      "priority": 2,
+      "passes": false,
+      "acceptanceCriteria": [
+        "~/workspace/mew-test-payment-api/ 모의 레포 생성",
+        "CLAUDE.md에 @~/mew/test-wiki/CLAUDE.md import",
+        ".claude/settings.json에 additionalDirectories 등록",
+        "코드 레포에서 세션 시작 시 위키 파일 접근 가능",
+        "위키 질문에 정확히 답변"
+      ]
+    },
+    {
+      "id": "US-008",
+      "title": "Query 복리 기록 — 답변을 위키에 저장",
+      "priority": 3,
+      "passes": false,
+      "acceptanceCriteria": [
+        "Query 스킬이 유의미한 답변 제공 후 위키 기록 제안",
+        "사용자 동의 시 새 페이지 생성 또는 기존 페이지 갱신",
+        "index.md와 log.md 갱신",
+        "graph.json에 새 관계 추가 (필요 시)"
+      ]
+    },
+    {
+      "id": "US-009",
+      "title": "Lint 검사 품질 — 5가지 검사 정확성",
+      "priority": 2,
+      "passes": false,
+      "acceptanceCriteria": [
+        "모순 검사: 같은 엔티티에 대한 상충 주장 탐지",
+        "Stale 검사: 60일 이상 미갱신 페이지 탐지",
+        "고아 페이지 검사: graph.json에서 t 참조 없는 페이지",
+        "누락 크로스레퍼런스: 같은 태그 공유하나 링크 없음",
+        "데이터 갭: absorb-guide 판단 프레임워크 적용",
+        "결과 리포트 형식 일관성"
+      ]
+    },
+    {
+      "id": "US-010",
+      "title": "엔티티 판단 프레임워크 적용 검증",
+      "priority": 3,
+      "passes": false,
+      "acceptanceCriteria": [
+        "경계 인물 (단순 언급)에 전용 페이지 생성하지 않음",
+        "고유 역할 인물에 전용 페이지 생성",
+        "범용 키워드 (API, 서버 등) 데이터 갭에서 제외",
+        "판단 근거가 설명 가능 (4축 기반)"
+      ]
+    },
+    {
+      "id": "US-011",
+      "title": "Graph.json 재빌드 — 깨졌을 때 복구",
+      "priority": 3,
+      "passes": false,
+      "acceptanceCriteria": [
+        "graph.json을 빈 {} 로 만들어도",
+        "페이지 본문에서 관계 재추출 가능",
+        "재빌드 후 원래 관계의 80% 이상 복구"
+      ]
+    },
+    {
+      "id": "US-012",
+      "title": "Sync 스킬 — git 동기화",
+      "priority": 3,
+      "passes": false,
+      "acceptanceCriteria": [
+        "변경사항 있을 때 자동 커밋 메시지 생성",
+        "원격 없을 때도 로컬 커밋 정상",
+        "충돌 감지 시 사용자에게 안내"
+      ]
+    },
+    {
+      "id": "US-013",
+      "title": "Status 스킬 — 통계 정확성",
+      "priority": 3,
+      "passes": false,
+      "acceptanceCriteria": [
+        "총 페이지 수 정확",
+        "타입별 분포 정확",
+        "미처리 원본 수 정확",
+        "마지막 흡수 시각 표시"
+      ]
+    },
+    {
+      "id": "US-014",
+      "title": "SSOT 유지 — 규칙 중복 없음",
+      "priority": 1,
+      "passes": true,
+      "acceptanceCriteria": [
+        "'2개 이상 페이지' 규칙이 한 곳에만 정의됨",
+        "관계 타입 테이블이 한 곳에만 정의됨 (SKILL.md)",
+        "관계 추출 패턴이 한 곳에만 정의됨 (absorb-guide.md)",
+        "엔티티 판단 프레임워크가 한 곳에만 정의됨 (absorb-guide.md)"
+      ],
+      "evidence": "이전 개선에서 이미 완료됨. absorb-guide.md가 단일 SSOT."
+    },
+    {
+      "id": "US-015",
+      "title": "에러 메시지 품질",
+      "priority": 3,
+      "passes": false,
+      "acceptanceCriteria": [
+        "MEW_WIKI_PATH 미설정 시 /mew:setup 안내",
+        "graph.json 파싱 실패 시 복구 경로 제시",
+        "권한 없을 때 additionalDirectories 안내",
+        "사용자가 다음에 뭘 할지 명확히 알 수 있음"
+      ]
+    },
+    {
+      "id": "US-016",
+      "title": "문서화 — README와 운영 가이드",
+      "priority": 2,
+      "passes": false,
+      "acceptanceCriteria": [
+        "README.md에 설치 방법 명시",
+        "README.md에 기본 사용 예시",
+        "각 스킬의 목적과 사용 예시",
+        "일반적 오류 해결 가이드"
+      ]
+    }
+  ]
+}

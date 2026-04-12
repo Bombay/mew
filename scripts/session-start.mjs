@@ -32,24 +32,26 @@ async function main() {
     }
 
     // Count absorbed entries from _state/absorb-log.json
+    // Expected structure: { "absorbed": { "raw/file.md": {...}, ... } } or { "absorbed": [...] }
     let absorbedCount = 0;
     try {
       const logContent = await readFile(absorbLog, "utf-8");
       const logData = JSON.parse(logContent);
-      if (Array.isArray(logData)) {
-        absorbedCount = logData.length;
-      } else if (logData && typeof logData === "object") {
-        absorbedCount = Object.keys(logData).length;
+      const absorbed = logData && logData.absorbed;
+      if (Array.isArray(absorbed)) {
+        absorbedCount = absorbed.length;
+      } else if (absorbed && typeof absorbed === "object") {
+        absorbedCount = Object.keys(absorbed).length;
       }
     } catch {
       // absorb log may not exist
     }
 
-    // Count files in raw/
+    // Count files in raw/ (files only, exclude directories and dotfiles)
     let rawCount = 0;
     try {
-      const rawFiles = await readdir(rawDir, { recursive: true });
-      rawCount = rawFiles.filter((f) => !f.startsWith(".")).length;
+      const rawEntries = await readdir(rawDir, { recursive: true, withFileTypes: true });
+      rawCount = rawEntries.filter((e) => e.isFile() && !e.name.startsWith(".")).length;
     } catch {
       // raw dir may not exist
     }
