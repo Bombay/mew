@@ -8,10 +8,10 @@ const REQUIRED_FIELDS = ["title", "type", "created", "updated", "summary"];
 
 function parseFrontmatter(content) {
   const lines = content.split("\n");
-  if (lines[0].trim() !== "---") return null;
+  if (lines[0].trim() !== "---") return { status: "missing" };
 
   const endIndex = lines.indexOf("---", 1);
-  if (endIndex === -1) return null;
+  if (endIndex === -1) return { status: "unclosed" };
 
   const fmLines = lines.slice(1, endIndex);
   const fields = new Set();
@@ -23,7 +23,7 @@ function parseFrontmatter(content) {
     }
   }
 
-  return fields;
+  return { status: "ok", fields };
 }
 
 async function main() {
@@ -55,11 +55,10 @@ async function main() {
 
   try {
     const content = await readFile(filePath, "utf-8");
-    const fields = parseFrontmatter(content);
+    const parsed = parseFrontmatter(content);
+    const relPath = relative(resolvedWikiPath, filePath);
 
-    if (!fields) {
-      // No frontmatter at all
-      const relPath = relative(resolvedWikiPath, filePath);
+    if (parsed.status === "missing") {
       const output = {
         hookSpecificOutput: {
           hookEventName: "PostToolUse",
@@ -70,10 +69,21 @@ async function main() {
       return;
     }
 
+    if (parsed.status === "unclosed") {
+      const output = {
+        hookSpecificOutput: {
+          hookEventName: "PostToolUse",
+          additionalContext: `[Mew] \u26a0 ${relPath}: frontmatter\uac00 \ub2eb\ud788\uc9c0 \uc54a\uc558\uc2b5\ub2c8\ub2e4 \u2014 \ub450 \ubc88\uc9f8 '---' \uc120\uc774 \ud544\uc694\ud569\ub2c8\ub2e4`,
+        },
+      };
+      process.stdout.write(JSON.stringify(output));
+      return;
+    }
+
+    const fields = parsed.fields;
     const missing = REQUIRED_FIELDS.filter((f) => !fields.has(f));
     if (missing.length === 0) return;
 
-    const relPath = relative(resolvedWikiPath, filePath);
     const output = {
       hookSpecificOutput: {
         hookEventName: "PostToolUse",

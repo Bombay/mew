@@ -57,15 +57,23 @@ async function main() {
     }
 
     // Count relations from _state/graph.json
+    // Distinguish: missing file / corrupt json / valid
     let relationCount = 0;
+    let graphCorrupt = false;
     try {
       const graphContent = await readFile(graphFile, "utf-8");
-      const graphData = JSON.parse(graphContent);
-      if (graphData && Array.isArray(graphData.edges)) {
-        relationCount = graphData.edges.length;
+      try {
+        const graphData = JSON.parse(graphContent);
+        if (graphData && Array.isArray(graphData.edges)) {
+          relationCount = graphData.edges.length;
+        } else {
+          graphCorrupt = true;
+        }
+      } catch {
+        graphCorrupt = true;
       }
     } catch {
-      // graph.json may not exist
+      // graph.json may not exist — treat as 0 relations, not corrupt
     }
 
     const unprocessed = rawCount - absorbedCount;
@@ -75,7 +83,8 @@ async function main() {
       ? "~" + wikiPath.slice(homedir().length)
       : wikiPath;
 
-    const summary = `[Mew] ${displayPath} | ${pageCount} pages | ${unprocessed} unprocessed | ${relationCount} relations`;
+    const relationsDisplay = graphCorrupt ? "⚠ graph.json 손상" : `${relationCount} relations`;
+    const summary = `[Mew] ${displayPath} | ${pageCount} pages | ${unprocessed} unprocessed | ${relationsDisplay}`;
 
     const output = {
       hookSpecificOutput: {
