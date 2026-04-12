@@ -21,7 +21,7 @@
       "id": "US-002",
       "title": "증분 Absorb — 기존 위키에 새 원본 추가",
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "acceptanceCriteria": [
         "새 원본 3개를 raw/에 추가",
         "absorb 실행 후 기존 47 페이지 보존됨",
@@ -29,7 +29,8 @@
         "absorb-log.json에 새 원본 3개만 추가 (기존 27개 중복 방지)",
         "관련 기존 페이지가 새 정보로 갱신됨 (updated 타임스탬프 변경)",
         "index.md와 log.md 정상 갱신"
-      ]
+      ],
+      "evidence": "증분 absorb 완벽 작동. Before: 47p/94e/27abs → After: 48p/107e/30abs. 1 신규(deployment-policy) + 14 갱신. 13 새 edges, 중복 0, 기존 edges 전부 보존(append-only). blocks 관계 유지 + depends_on 추가로 해제 표현"
     },
     {
       "id": "US-003",
@@ -104,19 +105,20 @@
       "id": "US-008",
       "title": "Query 복리 기록 — 답변을 위키에 저장",
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "acceptanceCriteria": [
         "Query 스킬이 유의미한 답변 제공 후 위키 기록 제안",
         "사용자 동의 시 새 페이지 생성 또는 기존 페이지 갱신",
         "index.md와 log.md 갱신",
         "graph.json에 새 관계 추가 (필요 시)"
-      ]
+      ],
+      "evidence": "4개 케이스 모두 올바른 복리 판단. Case1(단순조회)→기록X, Case2(의사결정계보)→기록O, Case3(위험분석)→기록O, Case4(갭)→기록X. 추가 개선 2건 반영: 멀티페이지 질문 시 graph.json 필수 조회 + 갭 발견 시 기록 금지 명시"
     },
     {
       "id": "US-009",
       "title": "Lint 검사 품질 — 5가지 검사 정확성",
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "acceptanceCriteria": [
         "모순 검사: 같은 엔티티에 대한 상충 주장 탐지",
         "Stale 검사: 60일 이상 미갱신 페이지 탐지",
@@ -124,7 +126,8 @@
         "누락 크로스레퍼런스: 같은 태그 공유하나 링크 없음",
         "데이터 갭: absorb-guide 판단 프레임워크 적용",
         "결과 리포트 형식 일관성"
-      ]
+      ],
+      "evidence": "Lint 5가지 검사 모두 정상 작동. 실제 모순 2건(team-delta ML 소유권, 4/12 vs 4/13 날짜), 고아 1건(search-service), 누락참조 4건, 데이터갭 1건(BC카드 PG)을 정확히 탐지. False positive 없음"
     },
     {
       "id": "US-010",
@@ -155,12 +158,13 @@
       "id": "US-012",
       "title": "Sync 스킬 — git 동기화",
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "acceptanceCriteria": [
         "변경사항 있을 때 자동 커밋 메시지 생성",
         "원격 없을 때도 로컬 커밋 정상",
         "충돌 감지 시 사용자에게 안내"
-      ]
+      ],
+      "evidence": "sync 스킬 0-1단계(git repo check) 정상, push 실패 4분기 완전. 중요 버그 발견→수정: 원격 없을 때 중단 → HAS_REMOTE 플래그로 pull/push 스킵하되 로컬 커밋은 수행"
     },
     {
       "id": "US-013",

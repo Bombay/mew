@@ -63,16 +63,24 @@ git -C {WIKI} rev-parse --git-dir 2>/dev/null
 git -C {WIKI} remote -v
 ```
 
-- **원격이 없으면**: 사용자에게 안내하고 중단한다:
+- **원격이 있음**: `HAS_REMOTE=true` 플래그 설정, 2단계(pull) 진행
+- **원격이 없음**: `HAS_REMOTE=false` 플래그 설정, 2단계(pull)와 4단계(push)를 **건너뛴다**. 단, 3단계(로컬 커밋)는 계속 수행한다.
+  
+  로컬 전용 위키도 git 버전 관리가 필요하므로 변경사항은 커밋해야 한다. 이후 원격이 추가되면 `/mew:sync` 재실행으로 push 가능.
+  
+  3단계 완료 후 사용자에게 안내:
   ```
-  원격 저장소가 설정되어 있지 않습니다.
-  로컬 전용 위키는 동기화할 대상이 없습니다.
-  원격을 추가하려면: git -C {WIKI} remote add origin <URL>
+  원격 저장소가 설정되어 있지 않습니다. 로컬 커밋만 수행했습니다.
+  원격을 추가하려면:
+    git -C {WIKI} remote add origin <URL>
+    git -C {WIKI} push -u origin main
   ```
 
 ---
 
 ## 2단계: Pull — 원격 변경사항 가져오기
+
+**`HAS_REMOTE=false` 이면 이 단계를 건너뛴다.**
 
 ```bash
 git -C {WIKI} pull --rebase
@@ -144,6 +152,8 @@ git -C {WIKI} commit -m "{생성된 커밋 메시지}"
 ---
 
 ## 4단계: Push — 원격에 반영
+
+**`HAS_REMOTE=false` 이면 이 단계를 건너뛴다** (1단계에서 원격이 없다고 확인됨).
 
 푸시할 커밋이 있는지 확인한다:
 
