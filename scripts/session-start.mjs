@@ -4,15 +4,37 @@ import { readdir, readFile, access } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { homedir } from "node:os";
 
-async function main() {
+async function resolveWikiPath() {
   const raw = process.env.MEW_WIKI_PATH;
-  if (!raw) return;
+  if (raw) {
+    return raw.startsWith("~") ? join(homedir(), raw.slice(1)) : resolve(raw);
+  }
 
-  const wikiPath = raw.startsWith("~") ? join(homedir(), raw.slice(1)) : resolve(raw);
+  // PWD fallback: if cwd looks like a Mew wiki (wiki/, raw/, _state/ all present),
+  // use it. This supports the personal scenario (wiki and code in the same repo).
+  const cwd = process.cwd();
+  try {
+    await Promise.all([
+      access(join(cwd, "wiki")),
+      access(join(cwd, "raw")),
+      access(join(cwd, "_state")),
+    ]);
+    return cwd;
+  } catch {
+    return null;
+  }
+}
+
+async function main() {
+  const wikiPath = await resolveWikiPath();
+  if (!wikiPath) return;
 
   try {
     await access(wikiPath);
-  } catch {
+  } catch (err) {
+    if (process.env.MEW_DEBUG) {
+      process.stderr.write(`[Mew DEBUG session-start] ${err.message || err}\n`);
+    }
     return;
   }
 
@@ -27,7 +49,10 @@ async function main() {
     try {
       const wikiFiles = await readdir(wikiDir, { recursive: true });
       pageCount = wikiFiles.filter((f) => f.endsWith(".md")).length;
-    } catch {
+    } catch (err) {
+      if (process.env.MEW_DEBUG) {
+        process.stderr.write(`[Mew DEBUG session-start] ${err.message || err}\n`);
+      }
       // wiki dir may not exist
     }
 
@@ -43,7 +68,10 @@ async function main() {
       } else if (absorbed && typeof absorbed === "object") {
         absorbedCount = Object.keys(absorbed).length;
       }
-    } catch {
+    } catch (err) {
+      if (process.env.MEW_DEBUG) {
+        process.stderr.write(`[Mew DEBUG session-start] ${err.message || err}\n`);
+      }
       // absorb log may not exist
     }
 
@@ -52,7 +80,10 @@ async function main() {
     try {
       const rawEntries = await readdir(rawDir, { recursive: true, withFileTypes: true });
       rawCount = rawEntries.filter((e) => e.isFile() && !e.name.startsWith(".")).length;
-    } catch {
+    } catch (err) {
+      if (process.env.MEW_DEBUG) {
+        process.stderr.write(`[Mew DEBUG session-start] ${err.message || err}\n`);
+      }
       // raw dir may not exist
     }
 
@@ -69,10 +100,16 @@ async function main() {
         } else {
           graphCorrupt = true;
         }
-      } catch {
+      } catch (err) {
+        if (process.env.MEW_DEBUG) {
+          process.stderr.write(`[Mew DEBUG session-start] ${err.message || err}\n`);
+        }
         graphCorrupt = true;
       }
-    } catch {
+    } catch (err) {
+      if (process.env.MEW_DEBUG) {
+        process.stderr.write(`[Mew DEBUG session-start] ${err.message || err}\n`);
+      }
       // graph.json may not exist — treat as 0 relations, not corrupt
     }
 
@@ -94,7 +131,10 @@ async function main() {
     };
 
     process.stdout.write(JSON.stringify(output));
-  } catch {
+  } catch (err) {
+    if (process.env.MEW_DEBUG) {
+      process.stderr.write(`[Mew DEBUG session-start] ${err.message || err}\n`);
+    }
     // Fail silently
   }
 }

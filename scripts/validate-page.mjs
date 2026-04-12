@@ -30,14 +30,20 @@ async function main() {
   let input = "";
   try {
     input = await readFile("/dev/stdin", "utf-8");
-  } catch {
+  } catch (err) {
+    if (process.env.MEW_DEBUG) {
+      process.stderr.write(`[Mew DEBUG validate-page] ${err.message || err}\n`);
+    }
     return;
   }
 
   let toolData;
   try {
     toolData = JSON.parse(input);
-  } catch {
+  } catch (err) {
+    if (process.env.MEW_DEBUG) {
+      process.stderr.write(`[Mew DEBUG validate-page] ${err.message || err}\n`);
+    }
     return;
   }
 
@@ -91,7 +97,10 @@ async function main() {
       },
     };
     process.stdout.write(JSON.stringify(output));
-  } catch {
+  } catch (err) {
+    if (process.env.MEW_DEBUG) {
+      process.stderr.write(`[Mew DEBUG validate-page] ${err.message || err}\n`);
+    }
     // Fail silently
   }
 }
