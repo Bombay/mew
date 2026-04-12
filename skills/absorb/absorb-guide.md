@@ -238,6 +238,105 @@ PG사 연동 아키텍처 설계를 담당한다.
 
 ---
 
+## 엔티티 페이지 생성 판단
+
+원본을 흡수하다 보면 많은 엔티티(사람, 팀, 서비스, 프로젝트 등)를 만난다. 모든 엔티티에 전용 페이지를 만들면 위키가 비대해지고, 안 만들면 관계를 추적할 수 없다. 아래 4가지 축으로 판단하라.
+
+### 판단 축
+
+1. **역할의 고유성** — 이 엔티티만 할 수 있는 일이 있는가?
+   - Carol은 "team-gamma 리드"로서 고유 결정을 내림 → 페이지 필요
+   - Quinn은 "Carol의 팀원"으로만 등장 → 페이지 불필요 (Carol 페이지로 충분)
+
+2. **질문 가능성** — 이 엔티티에 대한 질문이 예상되는가?
+   - "Carol이 뭘 담당해?" ← 자주 나올 질문 → 페이지 필요
+   - "Quinn이 뭘 해?" ← 거의 나오지 않을 질문 → 페이지 불필요
+
+3. **관계의 밀도** — 다른 엔티티와 유의미한 관계를 맺는가?
+   - 페이지에 `belongs_to` 1개 외 관계가 없으면 페이지 불필요
+   - `leads`, `affects`, `depends_on` 등 다양한 관계가 형성되면 페이지 가치 있음
+
+4. **시간적 변화** — 이 엔티티의 상태/역할이 시간에 따라 바뀌는가?
+   - 프로젝트, 결정, 핵심 인물: 변화 추적 필요 → 페이지
+   - 정적 언급(단순 참석자 목록 이름): 변화 없음 → 페이지 불필요
+
+### 원칙
+
+**의심스러우면 만들지 않는다.** 나중에 관계가 쌓이면 그때 만든다.
+
+### 범용 키워드 제외
+
+"API", "서버", "배포", "데이터베이스" 같은 일반 용어는 전용 페이지가 필요하지 않다. 구체적인 엔티티(예: "결제 API", "staging-01 서버")여야 한다.
+
+---
+
+## 관계 추출 패턴
+
+원본을 읽을 때 아래 언어 패턴을 찾아 9가지 관계 타입으로 분류하라.
+
+### belongs_to (소속)
+**패턴**: "~ 소속", "~ 멤버", "~ 소속의 ~"
+
+- "Alice는 team-alpha 소속이다" → `{s: "people/alice", t: "org/team-alpha", r: "belongs_to"}`
+- "Carol이 이끄는 team-gamma" → Carol→team-gamma는 `leads`, 다른 멤버→team-gamma는 `belongs_to`
+
+### leads (리더/오너)
+**패턴**: "~ 담당", "~ 주도", "~ 리드", "~ 책임자", "owner: ~"
+
+- "Alice가 gRPC 전환을 리드한다" → `{s: "people/alice", t: "projects/grpc-migration", r: "leads"}`
+- "결제 API는 Alice 담당" → Alice→payment-api
+
+### affects (영향)
+**패턴**: "~에 영향", "~를 바꾼다", "~의 변경", "~의 결과로"
+
+- "gRPC 전환이 결제 API를 바꾼다" → `{s: "projects/grpc-migration", t: "services/payment-api", r: "affects"}`
+- "보안 감사가 인증 시스템에 영향" → security-audit→auth
+
+### depends_on (선행 의존)
+**패턴**: "~ 필요", "~ 이후", "~ 완료 후", "~가 전제"
+
+- "rate limiting은 Redis 설정이 필요" → `{s: "decisions/rate-limiting", t: "infra/redis", r: "depends_on"}`
+- "프로덕션 배포는 스테이징 통과 후" → prod-deploy→staging-test
+
+### originated_from (기원/인과)
+**패턴**: "~에서 나왔다", "~에서 비롯", "~로 인해", "~의 결과로", "~ 요구에 따라"
+
+- "rate limiting 결정은 보안 감사에서 나왔다" → `{s: "decisions/rate-limiting", t: "projects/security-audit", r: "originated_from"}`
+- "모노레포 논의는 의존성 관리 복잡성에서 시작" → monorepo→dependency-complexity
+- "이 정책은 2024 장애의 교훈" → policy→2024-incident
+
+### implements (구현)
+**패턴**: "~를 구현", "~를 적용", "~의 실행"
+
+- "team-alpha가 gRPC 전환을 구현" → `{s: "org/team-alpha", t: "projects/grpc-migration", r: "implements"}`
+- "보안 감사 #2를 Alice가 해결" → alice→security-audit-item-2
+
+### supersedes (대체)
+**패턴**: "~를 대체", "~를 교체", "~ 대신"
+
+- "JWT가 세션 기반 인증을 대체" → `{s: "services/jwt-auth", t: "services/session-auth", r: "supersedes"}`
+- "v2 API가 v1을 교체" → v2-api→v1-api
+
+### blocks (차단/블로킹)
+**패턴**: "~ 대기 중", "~ 전에는 불가", "~ 블로킹", "~ 필요 (아직 없음)", "~ 보류"
+
+- "Bob의 클라이언트 작업은 protobuf 스키마 확정 대기 중" → `{s: "projects/protobuf-schema", t: "people/bob", r: "blocks"}`
+- "PG 14→16 업그레이드 전에는 logical replication 개선 불가" → `{s: "projects/pg-upgrade", t: "features/logical-replication", r: "blocks"}`
+- "보안 감사 해결 전에는 프로덕션 배포 보류" → security-audit→prod-deploy
+
+### related_to (일반 연관)
+**패턴**: 위 8가지에 맞지 않지만 관련 있는 경우의 **기본값**
+
+- "결제 API와 주문 서비스는 같은 도메인" → `{s: "services/payment", t: "services/order", r: "related_to"}`
+
+### 추출 팁
+
+- **한 원본에서 여러 관계를 찾아라.** 회의록 하나에도 10개 이상의 관계가 숨어 있다.
+- **방향을 정확히.** "A가 B에 영향을 준다"와 "B가 A의 영향을 받는다"는 같은 관계를 반대로 쓴 것 — 항상 행위 주체가 `s`.
+- **중복 방지.** 이미 graph.json에 동일한 `s+t+r`이 있으면 추가하지 않는다.
+
+---
+
 ## 크로스레퍼런스 규칙
 
 크로스레퍼런스는 위키의 생명이다. 링크 없는 페이지는 **죽은 페이지**다.
