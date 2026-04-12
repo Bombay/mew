@@ -45,6 +45,21 @@ Mew 위키 설정을 시작합니다. 어떤 작업을 하시겠어요?
 
 ### 1-3. 위키 생성
 
+**대상 경로 사전 검증**:
+
+```bash
+[ -d {대상경로} ] && [ "$(ls -A {대상경로} 2>/dev/null)" ]
+```
+
+비어있지 않은 디렉토리가 이미 존재하면:
+  {대상경로}가 이미 존재하고 비어있지 않습니다.
+  여기에 새 위키를 만들면 기존 파일이 손상될 수 있습니다.
+  
+  선택해주세요:
+    1. 다른 경로 사용
+    2. 기존 디렉토리 삭제 후 재시도 (주의: 복구 불가)
+    3. 취소
+
 아래 순서대로 실행한다:
 
 1. 대상 디렉토리 생성:
@@ -52,12 +67,11 @@ Mew 위키 설정을 시작합니다. 어떤 작업을 하시겠어요?
 mkdir -p {대상경로}
 ```
 
-2. 템플릿 파일 복사 — `${CLAUDE_PLUGIN_ROOT}/templates/` 에서 모든 파일을 복사:
+2. 템플릿 파일 복사 — `${CLAUDE_PLUGIN_ROOT}/templates/` 에서 dotfile 포함 모든 파일을 한 번에 복사:
 ```bash
-cp -r ${CLAUDE_PLUGIN_ROOT}/templates/* {대상경로}/
-cp ${CLAUDE_PLUGIN_ROOT}/templates/.gitignore {대상경로}/
-cp ${CLAUDE_PLUGIN_ROOT}/templates/.gitattributes {대상경로}/
+cp -r ${CLAUDE_PLUGIN_ROOT}/templates/. {대상경로}/
 ```
+끝의 `/.` 패턴이 중요하다. `*` 패턴은 dotfile을 빼먹는다.
 
 3. CLAUDE.md의 `{{WIKI_NAME}}` 플레이스홀더를 실제 위키 이름으로 교체:
    - Read 도구로 `{대상경로}/CLAUDE.md` 읽기
@@ -65,10 +79,23 @@ cp ${CLAUDE_PLUGIN_ROOT}/templates/.gitattributes {대상경로}/
 
 4. Git 초기화 + 최초 커밋:
 ```bash
-git -C {대상경로} init
+git -C {대상경로} init -b main
 git -C {대상경로} add -A
 git -C {대상경로} commit -m "init: Mew 위키 생성 ({위키이름})"
 ```
+
+**git 사용자 설정 확인**: 커밋 전에 `git -C {대상경로} config user.email` 과 `git -C {대상경로} config user.name` 이 설정되어 있는지 확인한다. 없으면 사용자에게 안내하고 `git config --global user.email/user.name` 을 먼저 설정하도록 안내한다. 일회성으로 `-c user.email=... -c user.name=...` 옵션을 제공할 수도 있지만, 글로벌 설정이 정석이다.
+
+**Git 초기화/커밋 실패 시**:
+  Git 초기화 또는 커밋에 실패했습니다.
+  다음을 확인해주세요:
+    - git 설치: git --version
+    - 사용자 설정: 
+        git config --global user.name "Your Name"
+        git config --global user.email "you@example.com"
+    - 대상 경로 권한: ls -la {상위 경로}
+  
+  설정 후 /mew:setup 을 다시 실행해주세요.
 
 ### 1-4. GitLab 푸시 여부 (선택)
 
@@ -83,6 +110,34 @@ git -C {대상경로} remote add origin {생성된_URL}
 git -C {대상경로} push -u origin main
 ```
 - **n**: 건너뛴다.
+
+**glab 실패 시 원인별 안내**:
+
+**`glab: command not found`**:
+  glab CLI가 설치되지 않았습니다. 설치 방법:
+    https://gitlab.com/gitlab-org/cli
+  또는 수동으로 원격을 추가하세요:
+    1. GitLab에서 빈 프로젝트 생성
+    2. git -C {대상경로} remote add origin <URL>
+    3. git -C {대상경로} push -u origin main
+
+**`glab authentication failed` / not logged in**:
+  GitLab에 로그인이 필요합니다:
+    glab auth login
+  완료 후 다시 시도하세요.
+
+**네트워크 오류**:
+  GitLab에 연결할 수 없습니다.
+  네트워크 또는 GitLab 서버 상태를 확인하세요.
+
+**그 외**:
+  에러 메시지:
+    {glab 출력}
+  
+  수동으로 진행하려면:
+    1. GitLab에서 {위키이름} 빈 프로젝트 생성
+    2. git -C {대상경로} remote add origin <URL>
+    3. git -C {대상경로} push -u origin main
 
 ### 1-5. Claude Code 연동 설정
 
@@ -107,6 +162,15 @@ git -C {대상경로} push -u origin main
 
 1. Read 도구로 `~/.claude/settings.json` 읽기 (파일이 없으면 새로 생성)
 2. JSON을 파싱하여 `env` 객체 안에 `MEW_WIKI_PATH` 키가 있는지 확인
+
+**JSON 파싱 실패 시**:
+  ~/.claude/settings.json 이 유효한 JSON이 아닙니다.
+  
+  복구 방법:
+    1. 백업: cp ~/.claude/settings.json ~/.claude/settings.json.bak
+    2. 원인 파악: cat ~/.claude/settings.json 으로 직접 확인
+    3. 수동 수정 또는 초기화 후 /mew:setup 재실행
+
 3. **이미 있으면**: 사용자에게 변경할지 물어본다:
 ```
 MEW_WIKI_PATH가 이미 설정되어 있습니다: {기존값}
@@ -121,9 +185,11 @@ MEW_WIKI_PATH가 이미 설정되어 있습니다: {기존값}
 
 위키가 다른 프로젝트에서도 접근 가능하려면 `permissions.additionalDirectories`에 위키 경로를 등록해야 한다.
 
-1. (b)에서 읽은 settings.json에 `permissions` 객체 확인
-2. `permissions.additionalDirectories` 배열에 `{대상경로}` 추가 (중복 방지)
-3. 저장
+1. (b)에서 읽은 settings.json에서 `permissions` 키 확인
+   - **`permissions` 키 자체가 없으면**: `permissions: { additionalDirectories: [{대상경로}] }` 새로 추가
+   - **`permissions` 는 있지만 `additionalDirectories` 가 없으면**: 빈 배열 생성 후 `{대상경로}` 추가
+   - **`additionalDirectories` 가 있으면**: 이미 포함되어 있는지 확인 후 없을 때만 추가 (중복 방지)
+2. Write 도구로 settings.json 저장 (기존 다른 키/값은 모두 보존)
 
 ```json
 {
@@ -190,6 +256,34 @@ git -C {대상경로} remote add origin {생성된_URL}
 git -C {대상경로} push -u origin main
 ```
 
+**glab 실패 시 원인별 안내**:
+
+**`glab: command not found`**:
+  glab CLI가 설치되지 않았습니다. 설치 방법:
+    https://gitlab.com/gitlab-org/cli
+  또는 수동으로 원격을 추가하세요:
+    1. GitLab에서 빈 프로젝트 생성
+    2. git -C {대상경로} remote add origin <URL>
+    3. git -C {대상경로} push -u origin main
+
+**`glab authentication failed` / not logged in**:
+  GitLab에 로그인이 필요합니다:
+    glab auth login
+  완료 후 다시 시도하세요.
+
+**네트워크 오류**:
+  GitLab에 연결할 수 없습니다.
+  네트워크 또는 GitLab 서버 상태를 확인하세요.
+
+**그 외**:
+  에러 메시지:
+    {glab 출력}
+  
+  수동으로 진행하려면:
+    1. GitLab에서 {위키이름} 빈 프로젝트 생성
+    2. git -C {대상경로} remote add origin <URL>
+    3. git -C {대상경로} push -u origin main
+
 ### 2-6. Claude Code 연동 설정
 
 시나리오 1의 1-5 단계와 동일하게 실행한다 (@import + MEW_WIKI_PATH).
@@ -231,9 +325,19 @@ Git URL에서 레포 이름을 추출하여 기본값으로 제안한다:
 
 ### 3-3. Git Clone
 
+**대상 경로 사전 검증**:
+- `{대상경로}` 가 이미 존재하는지 확인. 존재하면 사용자에게 확인 후 이동/삭제 유도.
+- 빈 디렉토리가 아니면 clone이 실패하므로 미리 알려준다.
+
 ```bash
 git clone {Git_URL} {대상경로}
 ```
+
+**clone 실패 시**:
+- `fatal: repository ... does not exist` → URL 재확인
+- `authentication failed` → SSH 키 또는 자격증명 점검 안내
+- `destination path already exists` → 기존 디렉토리 이동 안내
+- git stderr를 사용자에게 그대로 전달하여 원인 파악 도움
 
 ### 3-4. 위키 구조 검증
 
@@ -241,12 +345,14 @@ git clone {Git_URL} {대상경로}
 
 - `CLAUDE.md` — 존재 확인
 - `index.md` — 존재 확인
+- `log.md` — 존재 확인
+- `_state/` — 디렉토리 존재 확인 (graph.json, absorb-log.json 포함)
 - `raw/` — 디렉토리 존재 확인
 - `wiki/` — 디렉토리 존재 확인
 
 ```bash
 # 검증 명령어
-ls {대상경로}/CLAUDE.md {대상경로}/index.md {대상경로}/raw {대상경로}/wiki
+ls {대상경로}/CLAUDE.md {대상경로}/index.md {대상경로}/log.md {대상경로}/_state {대상경로}/raw {대상경로}/wiki
 ```
 
 **하나라도 없으면**:

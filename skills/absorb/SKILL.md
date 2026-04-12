@@ -15,17 +15,31 @@ raw/의 미처리 원본을 읽고, **의미를 통합**하여 wiki/ 페이지�
 
 ---
 
-## 사전 준비
+## 0단계: 위키 경로 확인
 
-위키 경로를 확인한다:
+위키 경로를 환경변수에서 가져온다:
 
-```bash
-echo $MEW_WIKI_PATH
+```
+!`echo $MEW_WIKI_PATH`
 ```
 
-이 경로가 비어 있거나 설정되지 않았으면 사용자에게 `/mew:setup`을 먼저 실행하라고 안내하고 중단한다.
+- **경로가 비어 있거나 미설정**: 사용자에게 안내하고 중단한다:
+  ```
+  MEW_WIKI_PATH가 설정되어 있지 않습니다.
+  먼저 /mew:setup 으로 위키를 생성하거나 연결해주세요.
+  ```
+- **경로가 존재하지 않는 디렉토리**: 사용자에게 안내하고 중단한다:
+  ```
+  MEW_WIKI_PATH({경로})가 존재하지 않습니다.
+  /mew:setup 으로 위키를 다시 설정해주세요.
+  ```
+- **필수 하위 폴더(`raw/`, `wiki/`, `_state/`) 중 하나라도 없음**: 안내 후 중단:
+  ```
+  위키 구조가 손상되었습니다. 누락: {목록}
+  /mew:setup 으로 복구하거나 수동으로 폴더를 생성해주세요.
+  ```
 
-이후 모든 경로는 `$MEW_WIKI_PATH` 기준이다 (이하 `WIKI`로 약칭).
+이하 모든 단계에서 위키 경로를 `{WIKI}` 로 표기한다.
 
 ---
 
@@ -33,7 +47,16 @@ echo $MEW_WIKI_PATH
 
 ### 1-1. absorb-log 로드
 
-Read 도구로 `WIKI/_state/absorb-log.json`을 읽는다.
+Read 도구로 `{WIKI}/_state/absorb-log.json`을 읽는다.
+
+**JSON 파싱 실패 시**:
+  _state/absorb-log.json 을 파싱할 수 없습니다.
+  파일이 손상되었을 수 있습니다. 복구 방법:
+    1. 백업: cp {WIKI}/_state/absorb-log.json{,.bak}
+    2. 초기화: echo '{"absorbed": {}}' > {WIKI}/_state/absorb-log.json
+    3. /mew:absorb 재실행 — 모든 원본을 다시 흡수합니다
+  
+  주의: 초기화하면 이미 처리된 원본도 재처리됩니다 (중복 안전).
 
 파일 형식:
 ```json
@@ -66,7 +89,16 @@ Glob 도구로 `WIKI/raw/` 하위의 모든 파일을 재귀 탐색한다:
 - absorb-log에 해당 경로가 없음
 - absorb-log에 있지만, 파일 내용이 변경됨 (내용을 읽어서 이전 hash와 비교)
 
-**미처리 파일이 0개이면** 사용자에게 "흡수할 새 원본이 없습니다."라고 알리고 종료한다.
+**미처리 파일이 0개이면** 사용자에게 아래와 같이 알리고 종료한다:
+```
+흡수할 새 원본이 없습니다.
+모든 raw/ 파일이 이미 처리되었습니다.
+
+다음 단계:
+  /mew:ingest — 새 원본 수집
+  /mew:query  — 위키에 질문
+  /mew:lint   — 위키 건강 검진
+```
 
 미처리 목록을 사용자에게 보여준다:
 ```
@@ -292,7 +324,14 @@ Read 도구로 현재 `WIKI/log.md`를 읽고, **맨 위(헤더 바로 아래)**
 
 ### 7-3. _state/graph.json (온톨로지)
 
-Read 도구로 현재 `WIKI/_state/graph.json`을 읽고, 이번 흡수에서 발견한 관계를 추가/갱신한다.
+Read 도구로 현재 `{WIKI}/_state/graph.json`을 읽고, 이번 흡수에서 발견한 관계를 추가/갱신한다.
+
+**graph.json 파싱 실패 시**:
+  _state/graph.json 을 파싱할 수 없습니다.
+  복구:
+    1. 백업: cp {WIKI}/_state/graph.json{,.bak}
+    2. 초기화: echo '{"edges": []}' > {WIKI}/_state/graph.json
+    3. 이번 흡수 재실행 — 관계를 다시 추출합니다
 
 graph.json은 위키의 **온톨로지** — 정보 간 관계의 지도다. AI가 세션 시작 시 이 파일을 읽으면 위키 전체의 맥락을 즉시 파악할 수 있다.
 

@@ -26,6 +26,11 @@ allowed-tools: Write Read Bash(cp *) Bash(mkdir *) Bash(ls *)
   MEW_WIKI_PATH({경로})가 존재하지 않습니다.
   /mew:setup 으로 위키를 다시 설정해주세요.
   ```
+- **필수 하위 폴더(`raw/`, `wiki/`, `_state/`) 중 하나라도 없음**: 안내 후 중단:
+  ```
+  위키 구조가 손상되었습니다. 누락: {목록}
+  /mew:setup 으로 복구하거나 수동으로 폴더를 생성해주세요.
+  ```
 
 이하 모든 단계에서 위키 경로를 `{WIKI}` 로 표기한다.
 

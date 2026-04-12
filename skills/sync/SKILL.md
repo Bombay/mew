@@ -34,6 +34,27 @@ allowed-tools: Bash(git *)
 
 ---
 
+## 0-1단계: Git 저장소 확인
+
+```bash
+git -C {WIKI} rev-parse --git-dir 2>/dev/null
+```
+
+**Git 저장소가 아니면** 사용자에게 안내하고 중단한다:
+
+```
+{WIKI}는 Git 저장소가 아닙니다.
+
+버전 관리를 시작하려면:
+  git -C {WIKI} init -b main
+  git -C {WIKI} add -A
+  git -C {WIKI} commit -m "init: Mew 위키"
+
+또는 /mew:setup 으로 처음부터 다시 설정할 수 있습니다.
+```
+
+---
+
 ## 1단계: 원격 저장소 확인
 
 원격 저장소가 설정되어 있는지 확인한다:
@@ -59,21 +80,21 @@ git -C {WIKI} pull --rebase
 
 ### 충돌 발생 시
 
-pull 중 충돌이 발생하면 rebase를 중단하고 사용자에게 알린다:
-
-```bash
-git -C {WIKI} rebase --abort
-```
+**pull 충돌 시**:
 
 ```
-동기화 중 충돌이 발생했습니다.
-수동으로 해결해야 합니다:
+원격의 변경사항과 로컬이 충돌합니다.
+git이 충돌 마커(<<<<<<<, ======, >>>>>>>)를 파일에 삽입했습니다.
 
-  cd {WIKI}
-  git pull --rebase
-  # 충돌 파일 수정 후
-  git add <파일>
-  git rebase --continue
+해결 방법:
+  1. 충돌 파일 확인: git -C {WIKI} status
+  2. 수동으로 편집하여 충돌 해결
+  3. git -C {WIKI} add <해결된_파일>
+  4. git -C {WIKI} rebase --continue
+  5. /mew:sync 재실행
+
+복잡하면 rebase 취소:
+  git -C {WIKI} rebase --abort
 ```
 
 충돌 시 여기서 **중단**한다. 이후 단계를 진행하지 않는다.
@@ -137,7 +158,42 @@ git -C {WIKI} log @{u}..HEAD --oneline 2>/dev/null
 git -C {WIKI} push
 ```
 
-push 실패 시 사용자에게 오류 내용을 그대로 전달한다.
+### push 실패 원인별 안내
+
+git push의 stderr를 분석하여 아래 원인별로 분기한다:
+
+**"Authentication failed"** (인증 실패):
+```
+인증에 실패했습니다. 해결 방법:
+  - HTTPS: Personal Access Token 필요 (git config credential.helper)
+  - SSH: ssh 키 등록 확인 — ssh -T git@gitlab.com
+```
+
+**"Could not resolve host"** (네트워크 오류):
+```
+네트워크 연결을 확인해주세요.
+```
+
+**"non-fast-forward"** / **"rejected"** (원격 최신):
+```
+원격 저장소가 앞서있습니다. pull 후 재시도하세요:
+  git -C {WIKI} pull --rebase
+  그 다음 /mew:sync 재실행
+```
+
+**"permission denied"** (권한 없음):
+```
+GitLab 프로젝트의 멤버 권한을 확인하세요.
+```
+
+**그 외**:
+```
+원본 오류:
+  {git 출력}
+
+해결이 어려우면 수동으로 확인하세요:
+  cd {WIKI} && git push
+```
 
 ---
 
