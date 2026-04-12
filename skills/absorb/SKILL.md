@@ -269,25 +269,37 @@ summary: 한 줄 요약. 반드시 한 문장.
 
 ### 7-1. index.md
 
-Read 도구로 현재 `WIKI/index.md`를 읽고, 변경된 내용을 반영한다.
+Read 도구로 현재 `{WIKI}/index.md`를 읽고, 변경된 내용을 반영한다.
 
-형식 — 타입별로 그룹핑, 페이지당 한 줄:
+**index는 반드시 페이지 `type` frontmatter 값으로 그룹핑한다 (디렉토리 이름이 아니다).** 섹션 제목은 type 값의 소문자 그대로 사용한다 (`## person`, `## project`, `## decision`, ...). 각 그룹 안에서는 페이지를 알파벳 순으로 정렬한다.
+
+형식 — 타입별 그룹, 페이지당 한 줄 (`- [제목](경로) — 한 줄 요약`):
+
 ```markdown
 # Index
 
-## People
+Total: N pages
+
+## concept
+- [결제 API](wiki/services/payment-api.md) — PG사 연동 결제 시스템
+
+## decision
+- [PG사 선정](wiki/decisions/pg-vendor-selection.md) — 2026-04 토스페이먼츠 선정
+
+## person
 - [김철수](wiki/people/kim-cheolsu.md) — 백엔드 테크리드
 
-## Projects
-- [결제 API](wiki/projects/payment-api.md) — PG사 연동 결제 시스템
-
-## Decisions
-- [PG사 선정](wiki/decisions/pg-vendor-selection.md) — 2026-04 토스페이먼츠 선정
+## project
+- [결제 API v3](wiki/projects/payment-api-v3.md) — gRPC 전환
 ```
 
+- 각 페이지의 `type` frontmatter를 읽어 해당 섹션에 배치한다
+- 타입 섹션은 알파벳 순 정렬 (concept → decision → era → person → process → project)
 - 새 페이지는 해당 타입 그룹에 추가
-- 기존 페이지의 요약이 바뀌었으면 업데이트
-- 타입 그룹이 없으면 새로 만든다
+- 기존 페이지의 요약이 바뀌었으면 해당 줄을 업데이트
+- 타입 그룹이 없으면 새로 만든다 (알파벳 순 위치에 삽입)
+
+**금지**: 디렉토리 이름으로 그룹핑 (`## People`, `## Teams` 같은 대문자 섹션). 반드시 frontmatter `type` 필드 값을 사용한다.
 
 ### index.md 스케일링
 
@@ -311,7 +323,9 @@ index.md 갱신 후 총 페이지 수를 확인한다:
 
 ### 7-2. log.md
 
-Read 도구로 현재 `WIKI/log.md`를 읽고, **맨 위(헤더 바로 아래)**에 새 엔트리를 추가한다:
+**log.md 엔트리 포맷은 고정이다. 아래 형식을 정확히 따른다 — 필드 순서와 이름을 바꾸지 않는다.**
+
+Read 도구로 현재 `{WIKI}/log.md`를 읽고, **맨 위(헤더 바로 아래)**에 새 엔트리를 추가한다:
 
 ```markdown
 ## 2026-04-10T14:30:00+09:00 — absorb
@@ -334,6 +348,8 @@ Read 도구로 현재 `{WIKI}/_state/graph.json`을 읽고, 이번 흡수에서 
     3. 이번 흡수 재실행 — 관계를 다시 추출합니다
 
 graph.json은 위키의 **온톨로지** — 정보 간 관계의 지도다. AI가 세션 시작 시 이 파일을 읽으면 위키 전체의 맥락을 즉시 파악할 수 있다.
+
+**스키마는 고정이다. 반드시 아래 형식을 정확히 따른다. `{from, to, type}` 같은 다른 이름을 쓰면 안 된다. `s`, `t`, `r` 정확히 이 3개 키만 사용한다.**
 
 형식:
 ```json
@@ -370,6 +386,8 @@ graph.json은 위키의 **온톨로지** — 정보 간 관계의 지도다. AI�
 - 역방향 조회: "이 페이지를 가리키는 관계"는 t 필드로 필터링하면 됨 (별도 backlinks 불필요)
 
 ### 7-4. _state/absorb-log.json
+
+**스키마는 고정이다. 반드시 아래 형식을 정확히 따른다. `absorbed`는 객체(`{}`)이며 키는 raw 경로, 값은 `{hash, absorbedAt, pagesAffected}` 세 필드를 정확히 포함한다. `hash`는 raw 파일 내용의 sha256이며 필수이다 (Bash의 `shasum -a 256 <파일>` 또는 `sha256sum` 으로 계산).**
 
 이번에 처리한 원본을 기록한다:
 

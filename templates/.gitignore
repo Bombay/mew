@@ -2,3 +2,7 @@ tmp/
 .DS_Store
 *.swp
 *~
+
+# Claude Code session artifacts (avoid polluting the wiki repo)
+.claude/
+.omc/
