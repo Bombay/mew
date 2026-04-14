@@ -6,3 +6,6 @@ tmp/
 # Claude Code session artifacts (avoid polluting the wiki repo)
 .claude/
 .omc/
+
+# Mew visualization output
+_state/graph.html

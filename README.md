@@ -1,6 +1,6 @@
 # Mew
 
-> 작은 지식 조각이 쌓여 거대한 산호초가 된다.
+> 짧은 Mew가 모여 지식이 된다.
 
 **AI-Native Knowledge Wiki for Claude Code** — Karpathy의 LLM Wiki 아이디어에서 출발한, Claude Code 안에서 대화하듯이 관리하는 팀 지식 위키 플러그인.
 
@@ -19,7 +19,7 @@ Mew는 Claude Code 플러그인으로 동작하는 AI-native 지식 위키입니
 - **7 Skills** — `setup`, `ingest`, `absorb`, `query`, `lint`, `sync`, `status`
 - **SessionStart Hook** — 세션 시작 시 위키 상태 한 줄 요약을 컨텍스트로 주입 (<500자)
 - **PostToolUse(Write) Hook** — `wiki/` 편집 시 frontmatter 자동 검증
-- **Ontology via `graph.json`** — 페이지 간 관계(blocks, originated_from, mentions…)를 그래프로 추적해 멀티홉 쿼리 지원
+- **Ontology via `graph.json`** — 페이지 간 관계(belongs_to, leads, affects, blocks, originated_from …)를 그래프로 추적해 멀티홉 쿼리 지원
 - **Multi-Project Reference via `@import`** — 코드 레포의 `CLAUDE.md`에서 `@~/mew-wiki/CLAUDE.md`로 위키를 참조해, 어떤 프로젝트에서든 동일한 지식에 접근
 - **SSOT 규칙 내장** — 티켓(Jira/Linear)은 링크만, 소멸성 소스(Slack/Confluence)는 원본 복사
 - **증분 Absorb** — 새 원본 추가 시 기존 페이지와 관계 보존 후 병합
@@ -28,11 +28,22 @@ Mew는 Claude Code 플러그인으로 동작하는 AI-native 지식 위키입니
 
 ## Installation
 
-```bash
-# 개발/테스트 (로컬 플러그인 디렉토리 로드)
-claude --plugin-dir /path/to/mew
+### From GitHub (공개 레포)
 
-# 사내 마켓플레이스 (예정)
+```bash
+git clone https://github.com/Bombay/mew ~/.local/share/claude-plugins/mew
+claude --plugin-dir ~/.local/share/claude-plugins/mew
+```
+
+### 개발/테스트 (로컬 디렉토리)
+
+```bash
+claude --plugin-dir /path/to/mew
+```
+
+### 사내 마켓플레이스 (예정)
+
+```bash
 claude plugin add mew
 ```
 
@@ -118,7 +129,7 @@ summary: 한 줄 요약.
 
 - **Raw sources are immutable** — `raw/`는 원본 보관소입니다. 수정하지 않고, 필요하면 새 파일을 추가합니다.
 - **Wiki pages are AI-maintained** — `wiki/` 페이지는 Mew가 생성·갱신합니다. 사람이 직접 편집할 수도 있지만, 기본 흐름은 `ingest → absorb`를 통한 자동 반영입니다.
-- **Relations tracked in `graph.json`** — 페이지 간 `blocks`, `originated_from`, `mentions` 등 관계가 온톨로지로 저장되어 멀티홉 질의를 가능하게 합니다.
+- **Relations tracked in `graph.json`** — 페이지 간 `belongs_to`, `leads`, `affects`, `blocks`, `originated_from` 등 9가지 관계가 온톨로지로 저장되어 멀티홉 질의를 가능하게 합니다.
 - **SSOT (Single Source of Truth)** — 티켓 시스템(Jira, Linear)은 **링크만** 기록합니다. 상태를 복사하지 않습니다. 소멸 가능 소스(Slack, Confluence, Outlook, SharePoint)는 **원본을 `raw/`에 복사**합니다.
 - **Structure emerges from data** — 디렉토리 구조를 미리 설계하지 않습니다. 흡수 과정에서 필요한 타입이 자연 발생합니다.
 - **Compounding queries** — 질의응답 결과도 유의미하면 위키에 기록되어, 쓸수록 지식이 복리로 쌓입니다.
@@ -151,9 +162,17 @@ summary: 한 줄 요약.
 - 경로에 심볼릭 링크가 있다면 절대 경로로 변경해 보세요.
 
 **`graph.json`이 깨졌어요**
-- `_state/graph.json`을 백업 후 삭제하고 `/mew:absorb`를 다시 실행하면 전체 재빌드됩니다.
-- 증분 흡수 이력은 `_state/absorb-log.json`에 남아 있으니 함께 리셋해야 합니다.
-- Git 이력이 있다면 `git checkout HEAD~1 -- _state/graph.json`으로 복구할 수도 있습니다.
+
+1. **Git에서 복구 (권장)**: `git -C $MEW_WIKI_PATH checkout HEAD -- _state/graph.json`
+2. **전체 재빌드**: absorb-log도 함께 초기화해야 `/mew:absorb`가 모든 원본을 재처리합니다:
+   ```bash
+   cp $MEW_WIKI_PATH/_state/graph.json{,.bak}
+   echo '{"edges": []}' > $MEW_WIKI_PATH/_state/graph.json
+   echo '{"absorbed": {}}' > $MEW_WIKI_PATH/_state/absorb-log.json
+   # 그 다음 Claude Code에서:
+   # /mew:absorb
+   ```
+   → 모든 raw/ 원본을 다시 흡수하여 graph.json과 위키 페이지를 재구성합니다.
 
 **SessionStart 훅이 실행되지 않아요**
 - `scripts/session-start.mjs`가 Node.js로 실행 가능한지 확인합니다 (`node --version ≥ 18`).
